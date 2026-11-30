@@ -32,9 +32,9 @@ export const publicPages = {
 export function createPageMetadata(path: keyof typeof publicPages): Metadata {
   const { title, description } = publicPages[path];
   const image = {
-    url: "/images/team_logo.png",
-    width: 1254,
-    height: 1254,
+    url: "/images/social/mad-rocket-v1.jpg",
+    width: 1200,
+    height: 630,
     alt: "MAD ROCKET YZUME 團隊隊徽",
   };
 
@@ -50,10 +50,10 @@ export function createPageMetadata(path: keyof typeof publicPages): Metadata {
       title,
       description,
       url: path,
-      images: [image],
+      images: [{ ...image, type: "image/jpeg" }],
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title,
       description,
       images: [image],
