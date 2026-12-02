@@ -1,10 +1,11 @@
 import { fundingBudget2027 } from "./siteContent";
+import { optimizedMedia } from "./optimizedMedia";
 
 export const planGoalMedia = [
-  { src: "/images/rocket-internals.jpg", alt: "團隊實際製作的火箭內部結構與整合機構", label: "團隊結構實作", position: "50% 36%", diagram: false, icon: "layers" },
-  { src: "/images/avionics/avionics-module.png", alt: "團隊自製航電電路板、通訊模組與電池", label: "團隊自製航電", position: "55% 15%", diagram: false, icon: "chip" },
-  { src: "/images/team-groups/recovery.png", alt: "雙降落傘與火箭回收系統設計示意圖", label: "回收系統示意", position: "50% 0%", diagram: true, icon: "parachute" },
-  { src: "/images/rocket-assembly.jpg", alt: "團隊於競賽現場組裝火箭並進行檢查", label: "現場組裝與檢查", position: "50% 45%", diagram: false, icon: "chart" },
+  { src: optimizedMedia.rocketInternals.src, alt: "團隊實際製作的火箭內部結構與整合機構", label: "團隊結構實作", position: "50% 36%", diagram: false, icon: "layers" },
+  { src: optimizedMedia.avionics.src, alt: "團隊自製航電電路板、通訊模組與電池", label: "團隊自製航電", position: "55% 15%", diagram: false, icon: "chip" },
+  { src: optimizedMedia.teamRecovery.src, alt: "雙降落傘與火箭回收系統設計示意圖", label: "回收系統示意", position: "50% 0%", diagram: true, icon: "parachute" },
+  { src: optimizedMedia.rocketAssembly.src, alt: "團隊於競賽現場組裝火箭並進行檢查", label: "現場組裝與檢查", position: "50% 45%", diagram: false, icon: "chart" },
 ] as const;
 
 export const formatBudgetAmount = (amount: number) => `NT$${amount.toLocaleString("en-US")}`;

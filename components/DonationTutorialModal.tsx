@@ -18,13 +18,16 @@ function TutorialImagePreview({ image, descriptionId }: {
   descriptionId: string;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
+  const imageLayerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ImageView>(initialImageView);
   const pointersRef = useRef(new Map<number, ImagePoint>());
+  const didRequestDetail = useRef(false);
+  const [detailRequested, setDetailRequested] = useState(false);
+  const [detailLoaded, setDetailLoaded] = useState(false);
 
   const applyView = useCallback((next: ImageView) => {
     const viewport = viewportRef.current;
-    const element = imageRef.current;
+    const element = imageLayerRef.current;
     if (!viewport || !element) return;
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
@@ -40,7 +43,12 @@ function TutorialImagePreview({ image, descriptionId }: {
     // 手勢直接更新 transform，避免每次指標移動重新渲染整個教學。
     element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
     viewport.style.cursor = pointersRef.current.size ? "grabbing" : "grab";
-  }, [image.width, image.height]);
+    if (image.detail && !didRequestDetail.current && scale >= 1.5
+      && image.width * fit * scale * window.devicePixelRatio >= image.detail.previewWidth) {
+      didRequestDetail.current = true;
+      setDetailRequested(true);
+    }
+  }, [image.width, image.height, image.detail]);
 
   const resetView = useCallback(() => applyView(initialImageView), [applyView]);
 
@@ -153,7 +161,31 @@ function TutorialImagePreview({ image, descriptionId }: {
           event.preventDefault();
         }}
       >
-        <Image ref={imageRef} src={image.src} alt={image.alt} width={image.width} height={image.height} unoptimized draggable={false} className="pointer-events-none block h-full w-full max-w-none object-contain" />
+        <div ref={imageLayerRef} className="pointer-events-none relative h-full w-full">
+          <Image
+            src={image.src}
+            alt={image.alt}
+            width={image.width}
+            height={image.height}
+            unoptimized
+            loading="eager"
+            draggable={false}
+            className={`block h-full w-full max-w-none object-contain ${detailLoaded ? "opacity-0" : ""}`}
+          />
+          {detailRequested && image.detail ? (
+            <Image
+              src={image.detail.src}
+              alt=""
+              width={image.width}
+              height={image.height}
+              unoptimized
+              loading="eager"
+              draggable={false}
+              className={`absolute inset-0 h-full w-full max-w-none object-contain ${detailLoaded ? "" : "invisible"}`}
+              onLoad={() => setDetailLoaded(true)}
+            />
+          ) : null}
+        </div>
       </div>
     </>
   );

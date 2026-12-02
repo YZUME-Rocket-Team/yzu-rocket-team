@@ -10,7 +10,7 @@
 - `app/sitemap.ts` 提供 `/sitemap.xml`；`app/robots.ts` 提供 `/robots.txt`，允許爬取公開內容並指向正式 sitemap。不以建置時間假裝內容更新時間，因此未設定缺乏依據的 `lastmod`。
 - 網頁語言沿用 `zh-Hant`，Open Graph 使用台灣繁體中文地區碼 `zh_TW`。
 - Open Graph 與 Twitter `summary_large_image` 共用 `/images/social/mad-rocket-v1.jpg`（1200 × 630，JPEG）。這個版本化路徑在 `next.config.ts` 設定一年長效快取。更新分享圖時另存新版本，同步調整 Metadata 與快取規則，保留舊版本供既有分享預覽使用。
-- `/images/team_logo.png` 保留公開路徑及透明背景，站內 `TeamLogo` 沿用 Next.js 靜態圖片匯入。圖示沿用 App Router 檔案慣例，未版本化的隊徽與圖示路徑沿用預設快取。原始隊徽和三個原始圖示存放於 `data/source/brand/`。
+- `/images/team_logo.png` 保留公開路徑及透明背景，站內 `TeamLogo` 沿用 Next.js 靜態圖片匯入。圖示沿用 App Router 檔案慣例，未版本化的隊徽與圖示路徑沿用預設快取。
 
 ## 本機驗證
 

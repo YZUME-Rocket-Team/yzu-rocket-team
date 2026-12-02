@@ -22,7 +22,36 @@
 
 # misc
 .DS_Store
+
+# private keys, certificate stores, and local authentication
 *.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.ssh/
+.npmrc
+.netrc
+_netrc
+.pypirc
+.git-credentials
+
+# cloud credentials and local secret files
+.aws/
+.azure/
+**/.config/gcloud/
+.kube/
+**/.docker/config.json
+application_default_credentials.json
+service-account*.json
+*-service-account.json
+serviceAccountKey*.json
+.secrets/
+secrets.local.*
+credentials.local.*
+*.tfstate
+*.tfstate.*
 
 # debug
 npm-debug.log*

@@ -42,7 +42,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `npm run lint` | 執行 ESLint |
 | `npx tsc --noEmit` | 使用現有 TypeScript 工具檢查型別；不是既有 npm script |
 
-目前沒有 test 或 typecheck npm script。募款解析可用 `node --test tests/donation-progress.test.mjs` 執行離線測試。不要任意改用其他套件管理器、重建鎖定檔或升級依賴；桌機與筆電依同一份鎖定檔與指令開發，需安裝時優先使用 `npm ci`。
+目前沒有 test 或 typecheck npm script。募款解析與防護可用 `node --test tests/donation-progress.test.mjs tests/donation-hardening.test.mjs` 執行離線測試。不要任意改用其他套件管理器、重建鎖定檔或升級依賴；桌機與筆電依同一份鎖定檔與指令開發，需安裝時優先使用 `npm ci`。
 
 修改 Next.js 程式前，先閱讀 `node_modules/next/dist/docs/` 中相關版本文件並留意棄用資訊，例如 `01-app/01-getting-started/` 下的 layouts-and-pages、server-and-client-components、css 與 images 指南。保留本文件頂端 Next.js 管理區塊及標記。
 
@@ -53,7 +53,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `app/layout.tsx` | 根版型、共用 Navbar / Footer、全站 metadata、`lang="zh-Hant"` |
 | `app/page.tsx` | `/`：首頁、團隊定位與各頁入口 |
 | `app/competition/page.tsx` | `/competition`：賽事簡介 |
-| `app/about/page.tsx` | `/about`：團隊介紹 |
+| `app/about/page.tsx` | 舊網址 `/about` 永久轉址至 `/#about` |
 | `app/journey-2026/page.tsx` | `/journey-2026`：成果、工程展示、發射影片、火箭結構互動與 2026 經費總結 |
 | `app/budget/` | 2026 收支章節及 2027 共用的圖表與明細元件。舊網址 `/budget` 由 `next.config.ts` 永久轉址至 `/journey-2026#budget` |
 | `app/plan-2027/page.tsx` | `/plan-2027`：改進方向、募款目標與建議預算 |
@@ -69,7 +69,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 優先遵守既有 App Router 路由、metadata 與 Server / Client Component 分工。頁面與版型目前未加 `use client`；Navbar 與火箭互動元件使用 Client Component。
 - 修改前閱讀相關檔案、匯入來源與使用位置；重用共用元件，避免重複程式碼，維持合理拆分與可維護性。
 - 不為局部功能重寫整個專案，不在未理解依賴前刪檔，不擅增不必要套件。
-- 根目錄 `CLAUDE.md` 目前僅以 `@AGENTS.md` 引用本文件。未見專案內 Skills、其他巢狀 AGENTS.md 或其他 AI 開發規範；未來若新增，工作前重新檢查適用範圍。
+- 根目錄 `CLAUDE.md` 目前僅以 `@AGENTS.md` 引用本文件。專案 Skills 位於 `.agents/skills/`。修改前確認相關 Skills 與目錄下是否有適用的開發規範。
 
 ## 4. 視覺、互動與響應式維護
 
@@ -86,7 +86,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - 圖片位於 `public/images/`，以 `/images/...` 引用；工程素材分於 `rocket-structure/`、`payload-boat/`、`avionics/`。存在檔案不代表有被使用，移動或刪除前查找引用；保留實際檔名與大小寫，不因特殊副檔名擅自改名。
 - 主要圖片使用 `next/image`，搭配 `fill`、`sizes` 與固定比例容器；首頁主圖使用 `preload`。火箭元件有載入失敗替代顯示，部分細節圖片使用 `unoptimized`，調整前先理解用途。
-- 發射影片位於 `public/videos/rocket-launch-2026.mp4`，以原生 `<video controls playsInline preload="metadata">` 播放。不要無故改成自動播放或載入整段影片。
+- 發射影片位於 `public/videos/rocket-launch-2026.mp4`，以原生 `<video controls playsInline preload="none">` 播放。播放前顯示 `public/images/journey-2026/rocket-launch-poster.webp`，保留原生控制項與按下播放後才載入影片的行為。
 - 捐款網址集中於 `data/siteContent.ts` 的 `officialDonationUrl`，目前為 `https://donation.yzu.edu.tw/eform_add.aspx`。變更須有使用者依據，並檢查 Navbar、Footer、首頁與跨頁連結；外開連結保留合適的 `rel`。
 - 經費資料部分集中於 `data/siteContent.ts`，部分總額與說明直接寫在頁面。修改金額須核對明細、總額、比例及跨頁文案，不將 2026 實際收支與 2027 建議預算混為一談，也不將募款目標當成已募金額。
 - 網站上的賽事主辦、規則與工程性能說明是現有文案；若要更新或對外證實，需依官方資料或團隊提供的證據核對，不能以程式碼取代事實查證。
@@ -107,7 +107,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 未經使用者明確授權不得自動 `git push`；Commit 依任務授權執行並使用清楚的提交訊息。
 - 不提交 `.env`、密碼、Token 或其他敏感資料；不在回報或紀錄中洩漏機密。留意 `.gitignore` 已忽略 `.env*`、`.next/`、`node_modules/` 與 `.vercel` 等項目。
 - 桌機與筆電維持一致的 Git 工作流程：開始前檢查分支與變更，同步前先處理本機修改與可能衝突，不以強推或硬重設解決環境差異。
-- **Vercel 部署狀態待確認：** README 是 create-next-app 通用說明；未見可確認實際 Vercel 專案連線、正式網域、自動部署分支或 GitHub Actions 的專案設定。不能據此宣稱已部署或推送必定觸發部署。
+- 正式與預覽部署的分支、版本、網域與自動部署行為，以有權限的維護者查閱平台後台或部署紀錄為準。驗收方式見 `docs/operations-runbook.md`。
 - 尊重既有 GitHub / Vercel 流程；程式修改須考慮正式建置相容性。未經授權不得正式部署、變更部署設定或環境變數；可能影響正式網站時須明確告知。
 
 ## 8. 程式品質、效能與驗證

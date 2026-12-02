@@ -9,28 +9,35 @@ import { fetchDonationTotals, isIsoDate, readManualSnapshot, type DateRange, typ
 
 const revalidateSeconds = 86_400;
 const failureRetryMs = 5 * 60 * 1_000;
-// Warm-instance throttling only. Next's shared cache owns every successful snapshot.
-let retryAfter = 0;
-let inFlight: Promise<DonationSnapshot> | null = null;
+// Pending downloads and retry deadlines are local to this server instance.
+const refreshes = new Map<string, Promise<DonationSnapshot> | number>();
 
 const getCachedSnapshot = unstable_cache(async (
   sources: readonly DonationListSource[],
   purpose: string,
   range: DateRange,
 ) => {
-  if (inFlight) return inFlight;
-  if (Date.now() < retryAfter) throw new Error("Donation source retry is cooling down");
+  const key = JSON.stringify([sources, purpose, range]);
+  const refresh = refreshes.get(key);
+  if (typeof refresh === "number") {
+    if (Date.now() < refresh) throw new Error("Donation source retry is cooling down");
+  } else if (refresh) {
+    return refresh;
+  }
 
-  inFlight = fetchDonationTotals(sources, purpose, range)
+  const pending = fetchDonationTotals(sources, purpose, range)
     .then(({ amount }) => ({ amount, updatedAt: new Date().toISOString() }))
     .catch(() => {
-      retryAfter = Date.now() + failureRetryMs;
+      refreshes.set(key, Date.now() + failureRetryMs);
       // Throw so a failed refresh cannot replace the last completed aggregate.
       throw new Error("Official donation totals could not be refreshed");
     })
-    .finally(() => { inFlight = null; });
-  return inFlight;
-}, ["yzu-2027-donation-progress-v1"], { revalidate: revalidateSeconds });
+    .finally(() => {
+      if (refreshes.get(key) === pending) refreshes.delete(key);
+    });
+  refreshes.set(key, pending);
+  return pending;
+}, ["yzu-2027-donation-progress-v2"], { revalidate: revalidateSeconds });
 
 export async function getDonationProgress(): Promise<DonationSnapshot | null> {
   const fallback = readManualSnapshot(process.env.DONATION_FALLBACK_AMOUNT, process.env.DONATION_FALLBACK_DATE);

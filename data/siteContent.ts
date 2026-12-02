@@ -1,3 +1,5 @@
+import { optimizedMedia } from "./optimizedMedia";
+
 export const officialDonationUrl = "https://donation.yzu.edu.tw/eform_add.aspx";
 
 export const competitionFacts = [
@@ -35,7 +37,7 @@ export const teamDivisions = [
     name: "結構組",
     nameEn: "Structure",
     icon: "structure",
-    image: "/images/team-groups/structure.png",
+    image: optimizedMedia.teamStructure.src,
     imageAlt: "火大的元件火箭整體灰色結構設計圖",
     imageVariant: "wide",
     responsibilities: [
@@ -51,7 +53,7 @@ export const teamDivisions = [
     name: "回收組",
     nameEn: "Recovery",
     icon: "recovery",
-    image: "/images/team-groups/recovery.png",
+    image: optimizedMedia.teamRecovery.src,
     imageAlt: "火箭雙降落傘回收系統展開示意圖",
     imageVariant: "schematic",
     responsibilities: [
@@ -67,7 +69,7 @@ export const teamDivisions = [
     name: "酬載組",
     nameEn: "Payload",
     icon: "payload",
-    image: "/images/team-groups/payload.png",
+    image: optimizedMedia.teamPayload.src,
     imageAlt: "粉紅色酬載裝置照片",
     imageVariant: "photo",
     responsibilities: [
@@ -83,7 +85,7 @@ export const teamDivisions = [
     name: "航電組",
     nameEn: "Avionics",
     icon: "avionics",
-    image: "/images/team-groups/avionics.png",
+    image: optimizedMedia.avionics.src,
     imageAlt: "火大的元件自製航電電路板與電池模組",
     imageVariant: "module",
     responsibilities: [
@@ -98,32 +100,18 @@ export const teamDivisions = [
 
 export const engineeringImages = [
   {
-    src: "/images/rocket-internals.jpg",
+    src: optimizedMedia.rocketInternals.src,
     alt: "火大的元件團隊製作的火箭內部機構與系統整合細節",
     label: "結構與系統整合",
     description: "讓酬載、航電、回收與結構能在有限空間內可靠運作。",
     contain: false,
   },
   {
-    src: "/images/rocket-assembly.jpg",
+    src: optimizedMedia.rocketAssembly.src,
     alt: "火大的元件團隊成員在比賽現場進行火箭組裝與檢查",
     label: "現場組裝與檢查",
     description: "發射前逐項確認各系統狀態，避免任何小問題變成飛行失敗。",
     contain: false,
-  },
-  {
-    src: "/images/technical-showcase.jpg",
-    alt: "火大的元件團隊展示自行開發的航電與酬載系統",
-    label: "航電與酬載",
-    description: "讓感測、資料紀錄與酬載系統在飛行過程中穩定工作。",
-    contain: false,
-  },
-  {
-    src: "/images/telemetry-dashboard.jpg",
-    alt: "火大的元件團隊自行開發與使用的火箭遙測系統畫面",
-    label: "遙測系統",
-    description: "整理火箭姿態、位置與飛行資訊，讓我們知道升空後發生了什麼。",
-    contain: true,
   },
 ] as const;
 

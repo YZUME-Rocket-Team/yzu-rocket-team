@@ -2,13 +2,12 @@
 
 import Image from "next/image";
 import TeamLogo from "@/components/TeamLogo";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import {
   AnimatePresence,
   motion,
   useAnimate,
   useMotionValueEvent,
-  useReducedMotion,
   useScroll,
   type AnimationSequence,
 } from "framer-motion";
@@ -19,13 +18,14 @@ import {
   verificationStatement,
   type StructureStage,
 } from "@/data/rocketStructure";
+import { optimizedMedia } from "@/data/optimizedMedia";
 
 const overview = {
   stage: "STAGE 00",
   title: "從外殼到尾翼，每一段都有自己的任務。",
   description:
     "整支火箭由鼻錐、箭身、連接段、酬載段與尾翼模組組成。設計時除了考慮飛行時的結構受力，也必須讓航電、酬載與回收系統能被可靠固定，同時維持整體重量與空氣動力表現。",
-  image: "/images/rocket-structure/rocket-full-pink-hd.png",
+  image: optimizedMedia.rocketOverview.src,
   imageAlt: "火箭從鼻錐、箭身、酬載段到尾翼模組的完整結構外觀",
 };
 
@@ -101,7 +101,7 @@ const retainedOffsets = {
 const FINAL_STAGE_FRAME = 6;
 
 const payloadBoatOverview = {
-  src: "/images/payload-boat/payload-boat-overview.png?v=2",
+  src: optimizedMedia.payloadBoat.src,
   alt: "酬載船完整示意圖，包含船舵、推進器、伺服馬達、通訊艙與電池盒",
   width: "82%",
   aspectRatio: "1653 / 849",
@@ -539,11 +539,9 @@ function PayloadBoatOverviewLayer({ activeFrame }: { activeFrame: number }) {
 function ExplodedRocketVisual({
   activeFrame,
   stageSixRun,
-  shouldReduceMotion,
 }: {
   activeFrame: number;
   stageSixRun: number;
-  shouldReduceMotion: boolean;
 }) {
   const [scope, animate] = useAnimate();
   const [completedLogoRun, setCompletedLogoRun] = useState(-1);
@@ -558,8 +556,6 @@ function ExplodedRocketVisual({
         : "focusing-part";
 
   useEffect(() => {
-    if (shouldReduceMotion) return;
-
     if (activeFrame !== FINAL_STAGE_FRAME) {
       const resetSequence: AnimationSequence = [
         [
@@ -683,7 +679,7 @@ function ExplodedRocketVisual({
       if (logoDelay !== undefined) window.clearTimeout(logoDelay);
       timelineControls.stop();
     };
-  }, [activeFrame, animate, shouldReduceMotion, stageSixRun]);
+  }, [activeFrame, animate, stageSixRun]);
 
   const getPartState = (part: RocketPart) => {
     const anchor = rocketAnchors[part];
@@ -777,25 +773,25 @@ function ExplodedRocketVisual({
   const parts = [
     {
       key: "nose" as const,
-      src: "/images/rocket-structure/nose-cone-hd-v2.png",
+      src: optimizedMedia.noseCone.src,
       alt: "3D 列印 PLA 鼻錐與內部降落傘釋放裝置",
       label: "鼻錐與連接段",
     },
     {
       key: "payload" as const,
-      src: "/images/rocket-structure/payload-module-hd-v2.png",
+      src: optimizedMedia.rocketPayload.src,
       alt: "以碳纖維板與鋁圓棒製作的多層模組化酬載段",
       label: "模組化酬載段",
     },
     {
       key: "avionics" as const,
-      src: "/images/avionics/avionics-module.png",
+      src: optimizedMedia.avionics.src,
       alt: "Arduino Mega、感測器、LoRa 通訊與電池組組成的航電模組",
       label: "航電系統",
     },
     {
       key: "fin" as const,
-      src: "/images/rocket-structure/fin-module-HD-PNG.png",
+      src: optimizedMedia.finModule.src,
       alt: "碳纖維尾翼、鋁製固定環與推進器固定模組",
       label: "尾翼與推進器固定",
     },
@@ -955,7 +951,7 @@ function ExplodedRocketVisual({
                       ? "(min-width: 1536px) 550px, (min-width: 1280px) 480px, (min-width: 1024px) 42vw, 90vw"
                       : undefined
                   }
-                  // Preserve engineering details without downsampling or a scaled shadow layer.
+                  // Use the full-resolution WebP for animated close-ups.
                   unoptimized={highDetail}
                   highDetail={highDetail}
                 />
@@ -1025,7 +1021,7 @@ function StaticStages() {
         >
           <figure className="relative aspect-[4/3] border-b border-white/10 sm:aspect-[16/9]">
             <StructureImage
-              src={stage.stage === "STAGE 03" ? payloadBoatOverview.src : stage.image}
+              src={stage.image}
               alt={stage.imageAlt}
               label={stage.title}
               sizes="(min-width: 1024px) 70vw, 100vw"
@@ -1053,10 +1049,20 @@ function StaticStages() {
   );
 }
 
-export default function RocketStructureSection({ introduction }: { introduction?: ReactNode }) {
-  const scrollSectionRef = useRef<HTMLDivElement>(null);
+// Keep the desktop media query aligned with the Tailwind lg breakpoint.
+const desktopAnimationQuery = "(min-width: 64rem) and (prefers-reduced-motion: no-preference)";
+
+function subscribeToDesktopAnimation(onChange: () => void) {
+  const media = window.matchMedia(desktopAnimationQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+const getDesktopAnimationSnapshot = () => window.matchMedia(desktopAnimationQuery).matches;
+const getServerSnapshot = () => false;
+
+function DesktopRocketAnimation({ scrollSectionRef }: { scrollSectionRef: RefObject<HTMLDivElement | null> }) {
   const activeFrameRef = useRef(0);
-  const shouldReduceMotion = useReducedMotion();
   const [activeFrame, setActiveFrame] = useState(0);
   const [stageSixRun, setStageSixRun] = useState(0);
   const { scrollYProgress } = useScroll({
@@ -1065,7 +1071,6 @@ export default function RocketStructureSection({ introduction }: { introduction?
   });
 
   useMotionValueEvent(scrollYProgress, "change", (latest) => {
-    if (shouldReduceMotion) return;
     const nextFrame = Math.min(
       Math.floor(latest * (structureStages.length + 1)),
       FINAL_STAGE_FRAME,
@@ -1079,6 +1084,88 @@ export default function RocketStructureSection({ introduction }: { introduction?
 
   const frameLabels = [overview.stage, ...structureStages.map((stage) => stage.stage)];
   const currentStage = activeFrame === 0 ? null : structureStages[activeFrame - 1];
+
+  return (
+    <div className="sticky top-0 h-screen overflow-hidden bg-[var(--journey-bg,#050b14)] px-7 py-7 xl:px-12">
+      <div aria-hidden="true" className="hero-grid absolute inset-0 opacity-45" />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-[radial-gradient(circle_at_47%_48%,rgba(249,115,22,0.1),transparent_34rem)]"
+      />
+
+      <div className="relative mx-auto grid h-full max-w-[96rem] grid-cols-[7rem_minmax(25rem,1.1fr)_minmax(20rem,0.9fr)] items-center gap-5 xl:grid-cols-[9rem_minmax(34rem,1.2fr)_minmax(25rem,0.8fr)] xl:gap-9">
+        <nav aria-label="火箭結構捲動階段" className="self-center">
+          <p className="mb-7 font-mono text-xs tracking-[0.16em] text-slate-500">EXPLODED VIEW</p>
+          <ol className="space-y-6">
+            {frameLabels.map((label, index) => (
+              <li key={label} className="relative pl-4">
+                <span
+                  aria-hidden="true"
+                  className={`absolute bottom-0 left-0 top-0 w-px transition-colors duration-300 ${
+                    activeFrame === index ? "bg-orange-400" : "bg-white/10"
+                  }`}
+                />
+                <span
+                  className={`font-mono text-xs font-bold tracking-[0.1em] transition-colors duration-300 ${
+                    activeFrame === index ? "text-orange-300" : "text-slate-600"
+                  }`}
+                >
+                  {label}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        <div className="relative aspect-[16/11] max-h-[72vh] w-full overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950 shadow-[0_0_60px_rgba(249,115,22,0.08)]">
+          <ExplodedRocketVisual
+            activeFrame={activeFrame}
+            stageSixRun={stageSixRun}
+          />
+        </div>
+
+        <div className="relative h-[86vh] max-h-[54rem] min-h-[32rem]">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeFrame}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.35, ease: "easeOut" }}
+              className="absolute inset-0 flex items-center"
+            >
+              <div className="max-h-full w-full overflow-y-auto py-6 pr-2">
+                {currentStage ? (
+                  <StageDetails stage={currentStage} compact />
+                ) : (
+                  <div>
+                    <p className="font-mono text-xs font-bold tracking-[0.16em] text-orange-400">
+                      STAGE 00
+                    </p>
+                    <h3 className="mt-4 text-3xl font-black tracking-tight text-white xl:text-4xl">
+                      {overview.title}
+                    </h3>
+                    <p className="mt-6 text-base leading-8 text-slate-300">
+                      {overview.description}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function RocketStructureSection({ introduction }: { introduction?: ReactNode }) {
+  const scrollSectionRef = useRef<HTMLDivElement>(null);
+  const showDesktopAnimation = useSyncExternalStore(
+    subscribeToDesktopAnimation,
+    getDesktopAnimationSnapshot,
+    getServerSnapshot,
+  );
 
   return (
     <section
@@ -1137,93 +1224,14 @@ export default function RocketStructureSection({ introduction }: { introduction?
 
       )}
 
-      <div
-        className={
-          shouldReduceMotion
-            ? "px-5 pb-24 sm:px-8 sm:pb-28 lg:px-12 lg:pb-36"
-            : "px-5 pb-24 sm:px-8 sm:pb-28 lg:hidden"
-        }
-      >
+      <div className="px-5 pb-24 sm:px-8 sm:pb-28 lg:px-12 lg:pb-36 lg:motion-safe:hidden">
         <div className="mx-auto max-w-7xl">
           <StaticStages />
         </div>
       </div>
 
-      <div
-        ref={scrollSectionRef}
-        className={shouldReduceMotion ? "hidden" : "relative hidden h-[420vh] lg:block"}
-      >
-        <div className="sticky top-0 h-screen overflow-hidden bg-[var(--journey-bg,#050b14)] px-7 py-7 xl:px-12">
-          <div aria-hidden="true" className="hero-grid absolute inset-0 opacity-45" />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-[radial-gradient(circle_at_47%_48%,rgba(249,115,22,0.1),transparent_34rem)]"
-          />
-
-          <div className="relative mx-auto grid h-full max-w-[96rem] grid-cols-[7rem_minmax(25rem,1.1fr)_minmax(20rem,0.9fr)] items-center gap-5 xl:grid-cols-[9rem_minmax(34rem,1.2fr)_minmax(25rem,0.8fr)] xl:gap-9">
-            <nav aria-label="火箭結構捲動階段" className="self-center">
-              <p className="mb-7 font-mono text-xs tracking-[0.16em] text-slate-500">EXPLODED VIEW</p>
-              <ol className="space-y-6">
-                {frameLabels.map((label, index) => (
-                  <li key={label} className="relative pl-4">
-                    <span
-                      aria-hidden="true"
-                      className={`absolute bottom-0 left-0 top-0 w-px transition-colors duration-300 ${
-                        activeFrame === index ? "bg-orange-400" : "bg-white/10"
-                      }`}
-                    />
-                    <span
-                      className={`font-mono text-xs font-bold tracking-[0.1em] transition-colors duration-300 ${
-                        activeFrame === index ? "text-orange-300" : "text-slate-600"
-                      }`}
-                    >
-                      {label}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-
-            <div className="relative aspect-[16/11] max-h-[72vh] w-full overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950 shadow-[0_0_60px_rgba(249,115,22,0.08)]">
-              <ExplodedRocketVisual
-                activeFrame={activeFrame}
-                stageSixRun={stageSixRun}
-                shouldReduceMotion={Boolean(shouldReduceMotion)}
-              />
-            </div>
-
-            <div className="relative h-[86vh] max-h-[54rem] min-h-[32rem]">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={activeFrame}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20 }}
-                  transition={{ duration: 0.35, ease: "easeOut" }}
-                  className="absolute inset-0 flex items-center"
-                >
-                  <div className="max-h-full w-full overflow-y-auto py-6 pr-2">
-                    {currentStage ? (
-                      <StageDetails stage={currentStage} compact />
-                    ) : (
-                      <div>
-                        <p className="font-mono text-xs font-bold tracking-[0.16em] text-orange-400">
-                          STAGE 00
-                        </p>
-                        <h3 className="mt-4 text-3xl font-black tracking-tight text-white xl:text-4xl">
-                          {overview.title}
-                        </h3>
-                        <p className="mt-6 text-base leading-8 text-slate-300">
-                          {overview.description}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </div>
-        </div>
+      <div ref={scrollSectionRef} className="relative hidden h-[420vh] lg:motion-safe:block">
+        {showDesktopAnimation ? <DesktopRocketAnimation scrollSectionRef={scrollSectionRef} /> : null}
       </div>
     </section>
   );

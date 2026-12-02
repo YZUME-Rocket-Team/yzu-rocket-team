@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 
+import { optimizedMedia } from "@/data/optimizedMedia";
 import type { RocketViewer } from "./rocket-model/viewer";
 import styles from "./RocketModelSection.module.css";
 
@@ -129,7 +130,7 @@ export default function RocketModelSection({ modelUrl = "/models/Rocket_Web.glb"
               {status !== "ready" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 text-center">
                   <div className="relative min-h-0 w-24 flex-1 sm:w-36">
-                    <Image src="/images/rocket-structure/rocket-full.png" alt="" fill sizes="144px" className="object-contain opacity-40" />
+                    <Image src={optimizedMedia.teamStructure.src} alt="" fill sizes="144px" className="object-contain opacity-40" />
                   </div>
                   <div className="max-w-lg shrink-0 rounded-2xl bg-slate-950/90 px-5 py-4 text-sm leading-6 text-slate-300" role="status" aria-live="polite">
                     {status === "idle" ? "捲動至此處以載入 3D 模型。" : status === "loading" ? "正在載入 3D 火箭模型…" : status === "unsupported" ? "目前無法使用 WebGL 2，已改為靜態圖片。可繼續閱讀下方結構介紹，或重試 3D 展示。" : "3D 模型載入失敗，請檢查網路連線後重試。下方結構介紹仍可正常閱讀。"}

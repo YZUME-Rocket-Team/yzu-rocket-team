@@ -1,8 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
-import { useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import styles from "./HomeAboutSection.module.css";
 
@@ -27,6 +26,17 @@ const photos = [
   },
 ] as const;
 
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+
+function subscribeToReducedMotion(onChange: () => void) {
+  const media = window.matchMedia(reducedMotionQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+const getReducedMotionSnapshot = () => window.matchMedia(reducedMotionQuery).matches;
+const getServerReducedMotionSnapshot = () => false;
+
 export default function HomeAboutCarousel() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -35,11 +45,18 @@ export default function HomeAboutCarousel() {
   const [isPageVisible, setIsPageVisible] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [rotationCycle, setRotationCycle] = useState(0);
+  const [requestedPhotos, setRequestedPhotos] = useState(() => new Set([0]));
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; x: number; y: number } | null>(null);
-  const reduceMotion = useReducedMotion();
+  const loadedPhotos = useRef(new Set<number>());
+  const pendingPhoto = useRef<{ index: number; automatic: boolean } | null>(null);
+  const reduceMotion = useSyncExternalStore(
+    subscribeToReducedMotion,
+    getReducedMotionSnapshot,
+    getServerReducedMotionSnapshot,
+  );
   const id = useId();
-  const isPlaying = reduceMotion === false && !isHovered
+  const isPlaying = !reduceMotion && !isHovered
     && !hasFocus && !isDragging && isInView && isPageVisible;
 
   useEffect(() => {
@@ -56,15 +73,55 @@ export default function HomeAboutCarousel() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!isPlaying) return;
-    const timer = window.setTimeout(() => setActiveIndex((current) => (current + 1) % photos.length), 5000);
-    return () => window.clearTimeout(timer);
-  }, [activeIndex, rotationCycle, isPlaying]);
+  const requestPhoto = useCallback((index: number) => {
+    setRequestedPhotos((current) => current.has(index) ? current : new Set([...current, index]));
+  }, []);
 
-  const selectPhoto = (index: number) => {
-    setActiveIndex((index + photos.length) % photos.length);
+  const selectPhoto = useCallback((index: number, automatic = false) => {
+    if (automatic && getReducedMotionSnapshot()) return;
+    const target = (index + photos.length) % photos.length;
+    if (target === activeIndex || loadedPhotos.current.has(target)) {
+      pendingPhoto.current = null;
+      setActiveIndex(target);
+    } else {
+      pendingPhoto.current = { index: target, automatic };
+      requestPhoto(target);
+    }
     setRotationCycle((cycle) => cycle + 1);
+  }, [activeIndex, requestPhoto]);
+
+  useEffect(() => {
+    if (reduceMotion && pendingPhoto.current?.automatic) pendingPhoto.current = null;
+    if (!isPlaying) return;
+    const nextIndex = (activeIndex + 1) % photos.length;
+    const prepare = window.setTimeout(() => requestPhoto(nextIndex), 4000);
+    const rotate = window.setTimeout(() => selectPhoto(nextIndex, true), 5000);
+    return () => {
+      window.clearTimeout(prepare);
+      window.clearTimeout(rotate);
+    };
+  }, [activeIndex, rotationCycle, isPlaying, reduceMotion, requestPhoto, selectPhoto]);
+
+  const stepPhoto = (offset: number) => selectPhoto((pendingPhoto.current?.index ?? activeIndex) + offset);
+
+  const finishPhoto = (index: number) => {
+    loadedPhotos.current.add(index);
+    const pending = pendingPhoto.current;
+    if (pending?.index === index) {
+      pendingPhoto.current = null;
+      if (!pending.automatic || !getReducedMotionSnapshot()) setActiveIndex(index);
+    }
+  };
+
+  const failPhoto = (index: number) => {
+    loadedPhotos.current.delete(index);
+    if (pendingPhoto.current?.index === index) pendingPhoto.current = null;
+    if (activeIndex === index) return;
+    setRequestedPhotos((current) => {
+      const remaining = new Set(current);
+      remaining.delete(index);
+      return remaining;
+    });
   };
 
   return (
@@ -77,7 +134,7 @@ export default function HomeAboutCarousel() {
       aria-describedby={`${id}-help`}
       data-playing={isPlaying}
       data-active-photo={activeIndex + 1}
-      data-reduced-motion={reduceMotion === true}
+      data-reduced-motion={reduceMotion}
       onPointerEnter={(event) => { if (event.pointerType === "mouse") setIsHovered(true); }}
       onPointerLeave={() => setIsHovered(false)}
       onPointerDownCapture={() => setHasFocus(false)}
@@ -85,8 +142,8 @@ export default function HomeAboutCarousel() {
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false); }}
       onKeyDown={(event) => {
         setHasFocus(true);
-        if (event.key === "ArrowLeft") { event.preventDefault(); selectPhoto(activeIndex - 1); }
-        if (event.key === "ArrowRight") { event.preventDefault(); selectPhoto(activeIndex + 1); }
+        if (event.key === "ArrowLeft") { event.preventDefault(); stepPhoto(-1); }
+        if (event.key === "ArrowRight") { event.preventDefault(); stepPhoto(1); }
         if (event.key === "Home") { event.preventDefault(); selectPhoto(0); }
         if (event.key === "End") { event.preventDefault(); selectPhoto(photos.length - 1); }
       }}
@@ -107,7 +164,7 @@ export default function HomeAboutCarousel() {
           const deltaX = event.clientX - drag.x;
           const deltaY = event.clientY - drag.y;
           if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-            selectPhoto(activeIndex + (deltaX < 0 ? 1 : -1));
+            stepPhoto(deltaX < 0 ? 1 : -1);
           }
           dragRef.current = null;
           setIsDragging(false);
@@ -126,14 +183,19 @@ export default function HomeAboutCarousel() {
             aria-roledescription="投影片"
             aria-label={`${index + 1} / ${photos.length}：${photo.title}`}
           >
-            <Image
-              src={photo.src}
-              alt={photo.alt}
-              fill
-              sizes="(min-width: 1600px) 840px, (min-width: 1200px) 54vw, 100vw"
-              className={styles.photo}
-              draggable={false}
-            />
+            {requestedPhotos.has(index) ? (
+              <Image
+                src={photo.src}
+                alt={photo.alt}
+                fill
+                sizes="(min-width: 1600px) 840px, (min-width: 1200px) 54vw, 100vw"
+                loading={index === 0 ? "lazy" : "eager"}
+                className={styles.photo}
+                draggable={false}
+                onLoad={() => finishPhoto(index)}
+                onError={() => failPhoto(index)}
+              />
+            ) : null}
             <figcaption className={styles.caption}>
               <strong>{String(index + 1).padStart(2, "0")} / {photo.title}</strong>
               <span>{photo.description}</span>
@@ -141,8 +203,8 @@ export default function HomeAboutCarousel() {
           </figure>
         ))}
 
-        <button type="button" aria-label="上一張團隊照片" aria-controls={`${id}-photos`} className={`${styles.arrow} ${styles.previous}`} onClick={() => selectPhoto(activeIndex - 1)}>‹</button>
-        <button type="button" aria-label="下一張團隊照片" aria-controls={`${id}-photos`} className={`${styles.arrow} ${styles.next}`} onClick={() => selectPhoto(activeIndex + 1)}>›</button>
+        <button type="button" aria-label="上一張團隊照片" aria-controls={`${id}-photos`} className={`${styles.arrow} ${styles.previous}`} onClick={() => stepPhoto(-1)}>‹</button>
+        <button type="button" aria-label="下一張團隊照片" aria-controls={`${id}-photos`} className={`${styles.arrow} ${styles.next}`} onClick={() => stepPhoto(1)}>›</button>
 
         <div className={styles.controls}>
           <div className={styles.indicators} role="group" aria-label="照片進度">

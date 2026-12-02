@@ -1,3 +1,5 @@
+import { optimizedMedia } from "./optimizedMedia";
+
 export type StructurePoint = {
   number?: string;
   title: string;
@@ -32,7 +34,7 @@ export const structureStages: StructureStage[] = [
   {
     stage: "STAGE 01",
     title: "01 鼻錐與連接段",
-    image: "/images/rocket-structure/nose-cone-hd-v2.png",
+    image: optimizedMedia.noseCone.src,
     imageAlt: "火箭鼻錐、降落傘釋放裝置與前後段連接結構",
     points: [
       {
@@ -52,7 +54,7 @@ export const structureStages: StructureStage[] = [
     title: "02 模組化酬載段",
     introduction:
       "酬載段使用碳纖維板與鋁圓棒建立多層結構，把有限的箭體空間分成不同功能艙室。",
-    image: "/images/rocket-structure/payload-module-hd-v2.png",
+    image: optimizedMedia.rocketPayload.src,
     imageAlt: "火箭酬載段的碳纖維板、鋁圓棒與多層模組化艙室結構",
     points: [
       {
@@ -83,7 +85,7 @@ export const structureStages: StructureStage[] = [
       "火箭落海後，我們希望能自動釋放酬載船，讓它帶著重要的航電與飛行數據安全返航，提升任務資料回收的完整性。",
     conclusion:
       "目標：火箭落海後釋放酬載船，使酬載船載著航電數據安全返航。",
-    image: "/images/payload-boat/payload-boat-overview.png",
+    image: optimizedMedia.payloadBoat.src,
     imageAlt: "酬載船完整示意圖，包含船舵、推進器、伺服馬達、通訊艙與電池盒",
     points: [
       {
@@ -120,7 +122,7 @@ export const structureStages: StructureStage[] = [
     subtitle: "記錄每一次升空",
     introduction:
       "即時記錄火箭飛行中的高度、氣壓、溫度與姿態資料，並透過 LoRa 將飛行資訊回傳至地面站。",
-    image: "/images/avionics/avionics-module.png",
+    image: optimizedMedia.avionics.src,
     imageAlt: "航電模組實體照片，包含 Arduino Mega、感測器、LoRa 通訊與電池組",
     points: [],
     specifications: [
@@ -150,7 +152,7 @@ export const structureStages: StructureStage[] = [
   {
     stage: "STAGE 05",
     title: "05 尾翼與推進器固定",
-    image: "/images/rocket-structure/fin-module-HD-PNG.png",
+    image: optimizedMedia.finModule.src,
     imageAlt: "火箭碳纖維尾翼、鋁製固定環與推進器固定結構",
     points: [
       {
@@ -185,7 +187,7 @@ export const structureStages: StructureStage[] = [
     title: "我們怎麼確認它撐得住？",
     introduction:
       "我們不只設計，也驗證。火箭在圖面上看起來合理，不代表它真的能承受飛行環境；因此我們會透過實體測試與工程分析，確認結構面對約 9G、0.9 Ma、衝擊與震動時的表現。",
-    image: "/images/rocket-structure/rocket-full-pink-hd.png",
+    image: optimizedMedia.rocketOverview.src,
     imageAlt: "火箭整體結構圖，用於說明結構測試與工程分析",
     points: [
       {

@@ -113,7 +113,7 @@ export default function Journey2026Page() {
           <figure className={styles.flightFigure}>
             <div className={styles.videoFrame}>
               <div className={styles.videoLabel}><span lang="en">FLIGHT RECORD / 2026</span><span className={styles.recordDot} aria-hidden="true" /></div>
-              <video controls playsInline preload="metadata" aria-label="2026 台灣盃火箭競賽實際發射影片" className={styles.launchVideo}>
+              <video controls playsInline preload="none" poster="/images/journey-2026/rocket-launch-poster.webp" aria-label="2026 台灣盃火箭競賽實際發射影片" className={styles.launchVideo}>
                 <source src="/videos/rocket-launch-2026.mp4" type="video/mp4" />
                 您的瀏覽器不支援 HTML5 影片播放。
               </video>
