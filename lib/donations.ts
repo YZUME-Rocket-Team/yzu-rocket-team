@@ -1,5 +1,7 @@
 import { load } from "cheerio/slim";
 
+import { classifyRequestFailure, DonationFailure, donationResponseDetails, reportDonationFailure } from "./donationDiagnostics";
+
 export type DateRange = { from: string; through: string };
 export type DonationListSource = DateRange & { url: string };
 export type DonationSnapshot = { amount: number; updatedAt: string };
@@ -29,10 +31,10 @@ export function isIsoDate(value: string) {
 
 function parseListDate(text: string) {
   const match = /^(?:民國)?(\d{2,4})[.\/-](\d{1,2})[.\/-](\d{1,2})$/.exec(text);
-  if (!match) throw new Error("Unrecognized donation date");
+  if (!match) throw new DonationFailure("UNKNOWN_DATE_FORMAT");
   const [, year, month, day] = match;
   const date = `${Number(year) + (year.length < 4 ? 1911 : 0)}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-  if (!isIsoDate(date)) throw new Error("Invalid donation date");
+  if (!isIsoDate(date)) throw new DonationFailure("INVALID_DONATION_DATE");
   return date;
 }
 
@@ -42,9 +44,9 @@ function within(date: string, range: DateRange) {
 
 function parseAmount(text: string) {
   const value = text.replace(/^(?:NT\$|NTD|TWD|新[臺台]幣|\$)/i, "").replace(/元$/, "");
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value)) throw new Error("Unrecognized donation amount");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value)) throw new DonationFailure("INVALID_AMOUNT_FORMAT");
   const amount = Number(value.replaceAll(",", ""));
-  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Invalid donation amount");
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new DonationFailure("INVALID_AMOUNT");
   return amount;
 }
 
@@ -67,7 +69,7 @@ export function parseDonationList(html: string, purpose: string, range: DateRang
     const header = rows.findIndex((row) => Boolean(findColumns($(row).children("th, td").map((_, cell) => normalize($(cell).text())).get())));
     return header < 0 ? [] : [{ rows, header }];
   });
-  if (tables.length !== 1) throw new Error("Unrecognized donation list table");
+  if (tables.length !== 1) throw new DonationFailure("INVALID_TABLE");
 
   const { rows, header } = tables[0];
   const headerCells = $(rows[header]).children("th, td");
@@ -81,7 +83,7 @@ export function parseDonationList(html: string, purpose: string, range: DateRang
     const textAt = (column: number) => normalize(cells.eq(column).text());
     if (cells.length !== headerCells.length || cells.is("[colspan], [rowspan]")) {
       if (cells.first().is("[colspan]") && totalLabel.test(textAt(0))) continue;
-      throw new Error("Unrecognized donation list row");
+      throw new DonationFailure("INVALID_ROW");
     }
     if (headings.id.includes(textAt(columns.id)) && headings.date.includes(textAt(columns.date))) continue;
 
@@ -93,22 +95,22 @@ export function parseDonationList(html: string, purpose: string, range: DateRang
     // The published list includes numbered blank rows and a final total row.
     if (!dateText && !method && !rowPurpose && !amountText) continue;
     if (!id && !dateText && !method && totalLabel.test(rowPurpose)) continue;
-    if (!/^\d+$/.test(id) || !method || !dateText) throw new Error("Missing donation number, date or method");
+    if (!/^\d+$/.test(id) || !method || !dateText) throw new DonationFailure("MISSING_ROW_FIELDS");
     if (rowPurpose) rowCount += 1;
     if (rowPurpose.replace(trailingPurposePeriod, "") !== campaignPurpose) continue;
     if (inKindMethods.has(method)) continue;
     const date = parseListDate(dateText);
     if (!within(date, range) || !within(date, source)) continue;
-    if (!cashMethods.has(method)) throw new Error("Unconfirmed campaign payment method");
+    if (!cashMethods.has(method)) throw new DonationFailure("UNKNOWN_PAYMENT_METHOD");
 
     const amount = parseAmount(amountText);
     const existing = records.get(id);
     if (existing && (existing.amount !== amount || existing.date !== date || existing.method !== method)) {
-      throw new Error("Conflicting donation numbers");
+      throw new DonationFailure("CONFLICTING_DONATION_NUMBERS");
     }
     records.set(id, { date, method, amount });
   }
-  if (!rowCount) throw new Error("Donation list has no records");
+  if (!rowCount) throw new DonationFailure("NO_USABLE_PURPOSES");
   return {
     amount: [...records.values()].reduce((total, record) => total + record.amount, 0),
     count: records.size,
@@ -125,33 +127,65 @@ export async function fetchDonationTotals(
   for (const [index, source] of ordered.entries()) {
     if (!isIsoDate(source.from) || !isIsoDate(source.through) || source.from > source.through
       || (index > 0 && ordered[index - 1].through >= source.from)) {
-      throw new Error("Donation list publication periods must be valid and non-overlapping");
+      throw new DonationFailure("INVALID_SOURCE_PERIODS");
     }
   }
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", dateStyle: "short" }).format(new Date());
   const publishedThrough = range.through < today ? range.through : today;
   const relevant = ordered.filter((source) => source.from <= publishedThrough && range.from <= source.through);
-  if (!relevant.length || relevant[0].from > range.from) throw new Error("No donation list covers the campaign start");
+  if (!relevant.length || relevant[0].from > range.from) throw new DonationFailure("MISSING_CAMPAIGN_START");
   for (let index = 1; index < relevant.length; index += 1) {
     const next = new Date(relevant[index - 1].through);
     next.setUTCDate(next.getUTCDate() + 1);
-    if (next.toISOString().slice(0, 10) !== relevant[index].from) throw new Error("Gap in donation list coverage");
+    if (next.toISOString().slice(0, 10) !== relevant[index].from) throw new DonationFailure("SOURCE_COVERAGE_GAP");
   }
-  if (relevant.at(-1)!.through < publishedThrough) throw new Error("Missing current donation list");
+  if (relevant.at(-1)!.through < publishedThrough) throw new DonationFailure("MISSING_CURRENT_LIST");
 
   const signal = AbortSignal.timeout(6_000);
   const values = await Promise.all(relevant.map(async (source) => {
-    const response = await fetcher(source.url, { cache: "no-store", redirect: "error", signal });
-    if (!response.ok || !response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
-      throw new Error("Donation list HTTP response was unsuccessful");
+    let response: Response;
+    try {
+      response = await fetcher(source.url, { cache: "no-store", redirect: "error", signal });
+    } catch (error) {
+      throw classifyRequestFailure(error, signal);
     }
-    const html = await response.text();
-    return parseDonationList(html, purpose, { from: range.from, through: publishedThrough }, source);
+    if (!response.ok) throw new DonationFailure("HTTP_STATUS_FAILED", donationResponseDetails(response));
+    if (!response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
+      throw new DonationFailure("UNEXPECTED_CONTENT_TYPE", donationResponseDetails(response));
+    }
+
+    let html: string;
+    try {
+      html = await response.text();
+    } catch (error) {
+      const failure = classifyRequestFailure(error, signal, true);
+      failure.details = donationResponseDetails(response);
+      throw failure;
+    }
+    try {
+      return parseDonationList(html, purpose, { from: range.from, through: publishedThrough }, source);
+    } catch (error) {
+      const failure = error instanceof DonationFailure ? error : new DonationFailure("INVALID_TABLE");
+      failure.details = { ...donationResponseDetails(response), responseBytes: Buffer.byteLength(html, "utf8") };
+      throw failure;
+    }
   }));
 
   const amount = values.reduce((total, value) => total + value.amount, 0);
-  if (!Number.isSafeInteger(amount)) throw new Error("Donation total is out of range");
+  if (!Number.isSafeInteger(amount)) throw new DonationFailure("UNSAFE_TOTAL");
   return { amount, count: values.reduce((total, value) => total + value.count, 0) };
+}
+
+// Called once per actual attempt, before the cache converts the error to a generic one.
+export async function refreshDonationTotals(sources: readonly DonationListSource[], purpose: string, range: DateRange) {
+  const startedAt = performance.now();
+  try {
+    return await fetchDonationTotals(sources, purpose, range);
+  } catch (error) {
+    const failure = error instanceof DonationFailure ? error : new DonationFailure("UNEXPECTED_REFRESH_FAILURE");
+    reportDonationFailure(failure, startedAt, "refresh");
+    throw failure;
+  }
 }
 
 export function readManualSnapshot(amountValue?: string, dateValue?: string): DonationSnapshot | null {
