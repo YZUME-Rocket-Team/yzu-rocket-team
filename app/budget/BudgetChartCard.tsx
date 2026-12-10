@@ -17,11 +17,18 @@ type BudgetSegment = {
   details?: readonly BudgetDetailItem[];
 };
 
+// Use fixed precision so small trig differences serialize identically during hydration.
+function arcPoint(angle: number) {
+  const x = (160 + 135 * Math.cos(angle)).toFixed(4);
+  const y = (160 + 135 * Math.sin(angle)).toFixed(4);
+  return `${x} ${y}`;
+}
+
 // An undashed, invisible arc gives each unchanged chart segment its own hit area.
 function hitArc({ fraction, offset }: BudgetSegment) {
   const start = offset * 2 * Math.PI - Math.PI / 2;
   const end = start + fraction * 2 * Math.PI;
-  return `M ${160 + 135 * Math.cos(start)} ${160 + 135 * Math.sin(start)} A 135 135 0 ${fraction > 0.5 ? 1 : 0} 1 ${160 + 135 * Math.cos(end)} ${160 + 135 * Math.sin(end)}`;
+  return `M ${arcPoint(start)} A 135 135 0 ${fraction > 0.5 ? 1 : 0} 1 ${arcPoint(end)}`;
 }
 
 export default function BudgetChartCard({
