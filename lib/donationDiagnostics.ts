@@ -30,7 +30,21 @@ const failures = {
 } as const;
 
 type FailureCode = keyof typeof failures;
+// Offsets are relative to the start of the refresh, measured on a monotonic clock.
+export type DownloadTiming = {
+  fetchStartedAtMs: number;
+  headersElapsedMs?: number;
+  bodyElapsedMs?: number;
+  abortAtMs?: number;
+  fetchRejectedAtMs?: number;
+  bodyRejectedAtMs?: number;
+  abortToRejectionMs?: number;
+};
+
 type ResponseDetails = {
+  download?: DownloadTiming;
+  downloadPhase?: "awaiting_headers" | "reading_body";
+  transportCodes?: string[];
   httpStatus?: number;
   contentType?: string;
   responseBytes?: number;
@@ -62,6 +76,7 @@ const networkCodes = new Map<string, FailureCode>([
   ["EHOSTUNREACH", "NETWORK_FAILED"],
   ["ENETUNREACH", "NETWORK_FAILED"],
   ["CERT_HAS_EXPIRED", "TLS_HANDSHAKE_FAILED"],
+  ["ERR_TLS_CERT_ALTNAME_INVALID", "TLS_HANDSHAKE_FAILED"],
   ["DEPTH_ZERO_SELF_SIGNED_CERT", "TLS_HANDSHAKE_FAILED"],
   ["SELF_SIGNED_CERT_IN_CHAIN", "TLS_HANDSHAKE_FAILED"],
   ["UNABLE_TO_GET_ISSUER_CERT", "TLS_HANDSHAKE_FAILED"],
@@ -70,22 +85,39 @@ const networkCodes = new Map<string, FailureCode>([
 ]);
 
 export function classifyRequestFailure(error: unknown, signal: AbortSignal, readingBody = false) {
-  if (signal.aborted && signal.reason?.name === "TimeoutError") return new DonationFailure("DOWNLOAD_TIMEOUT");
+  let sawTimeout = signal.aborted && signal.reason?.name === "TimeoutError";
+  let classified: FailureCode | undefined;
+  const transportCodes = new Set<string>();
+  const maxErrors = 8;
+  const pending = [error];
 
-  // Fetch commonly nests the transport error in its cause. Never emit its text.
-  for (let current = error, depth = 0; current instanceof Error && depth < 4; depth += 1) {
-    if (current.name === "TimeoutError") return new DonationFailure("DOWNLOAD_TIMEOUT");
-    if (current.message === "unexpected redirect") return new DonationFailure("HTTP_REDIRECT_REJECTED");
+  // A fired signal and a concrete socket error can coexist. Keep allowlisted
+  // codes even when the timeout determines the outcome; never log error text.
+  for (let index = 0; index < pending.length && index < maxErrors; index += 1) {
+    const current = pending[index];
+    if (!(current instanceof Error)) continue;
+    sawTimeout ||= current.name === "TimeoutError";
+    if (current.message === "unexpected redirect") classified ??= "HTTP_REDIRECT_REJECTED";
     const code = (current as Error & { code?: unknown }).code;
     if (typeof code === "string") {
       const mapped = networkCodes.get(code);
-      if (mapped) return new DonationFailure(mapped);
-      if (/^(?:ERR_TLS_|ERR_SSL_)/.test(code)) return new DonationFailure("TLS_HANDSHAKE_FAILED");
+      if (mapped) {
+        transportCodes.add(code);
+        if (!classified || classified === "NETWORK_FAILED") classified = mapped;
+      } else if (/^(?:ERR_TLS_|ERR_SSL_)/.test(code)) {
+        classified ??= "TLS_HANDSHAKE_FAILED";
+      }
     }
-    current = current instanceof AggregateError ? current.errors[0] : current.cause;
+    if (current.cause instanceof Error) pending.push(current.cause);
+    if (current instanceof AggregateError) pending.push(...current.errors.slice(0, maxErrors));
   }
 
-  return new DonationFailure(readingBody ? "BODY_READ_FAILED" : "NETWORK_FAILED");
+  const code = classified
+    ?? (sawTimeout ? "DOWNLOAD_TIMEOUT" : readingBody ? "BODY_READ_FAILED" : "NETWORK_FAILED");
+  return new DonationFailure(code, {
+    downloadPhase: readingBody ? "reading_body" : "awaiting_headers",
+    transportCodes: transportCodes.size ? [...transportCodes] : undefined,
+  });
 }
 
 const knownMediaTypes = new Set([
@@ -128,6 +160,9 @@ export function reportDonationFailure(
     category,
     code: failure.code,
     elapsedMs: Math.round(performance.now() - startedAt),
+    downloadPhase: failure.details.downloadPhase,
+    download: failure.details.download,
+    transportCodes: failure.details.transportCodes,
     httpStatus: failure.details.httpStatus,
     contentType: failure.details.contentType,
     responseBytes: failure.details.responseBytes,

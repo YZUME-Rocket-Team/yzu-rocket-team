@@ -25,7 +25,17 @@ const refreshSnapshot = async (
   if (Date.now() < retryAfter) throw new DonationRefreshUnavailable("Donation source retry is cooling down");
 
   inFlight = fetchDonationTotals(sources, purpose, range)
-    .then(({ amount }) => ({ amount, updatedAt: new Date().toISOString() }))
+    .then(({ amount, downloads, elapsedMs }) => {
+      const updatedAt = new Date().toISOString();
+      console.info(JSON.stringify({
+        event: "donation_progress_snapshot_generated",
+        operation: "refresh",
+        snapshotGeneratedAt: updatedAt,
+        elapsedMs,
+        downloads,
+      }));
+      return { amount, updatedAt };
+    })
     .catch(() => {
       retryAfter = Date.now() + failureRetryMs;
       // Throw so a failed refresh cannot replace the last completed aggregate.

@@ -1,6 +1,6 @@
 import { load } from "cheerio/slim";
 
-import { classifyRequestFailure, DonationFailure, donationResponseDetails, reportDonationFailure } from "./donationDiagnostics";
+import { classifyRequestFailure, DonationFailure, donationResponseDetails, reportDonationFailure, type DownloadTiming } from "./donationDiagnostics";
 
 export type DateRange = { from: string; through: string };
 export type DonationListSource = DateRange & { url: string };
@@ -117,12 +117,58 @@ export function parseDonationList(html: string, purpose: string, range: DateRang
   };
 }
 
+type RefreshMeasurements = { startedAt: number; downloads: DownloadTiming[] };
+
+async function downloadDonationList(url: string, fetcher: typeof fetch, signal: AbortSignal, startedAt: number) {
+  const offsetMs = () => Math.round(performance.now() - startedAt);
+  const timing: DownloadTiming = { fetchStartedAtMs: offsetMs() };
+  const onAbort = () => { timing.abortAtMs = offsetMs(); };
+  signal.addEventListener("abort", onAbort, { once: true });
+  let response: Response | undefined;
+  let bodyStartedAtMs: number | undefined;
+  try {
+    response = await fetcher(url, { cache: "no-store", redirect: "error", signal });
+    timing.headersElapsedMs = offsetMs() - timing.fetchStartedAtMs;
+    if (!response.ok) throw new DonationFailure("HTTP_STATUS_FAILED");
+    if (!response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
+      throw new DonationFailure("UNEXPECTED_CONTENT_TYPE");
+    }
+
+    bodyStartedAtMs = offsetMs();
+    const html = await response.text();
+    timing.bodyElapsedMs = offsetMs() - bodyStartedAtMs;
+    return { response, html, timing };
+  } catch (error) {
+    let failure: DonationFailure;
+    if (error instanceof DonationFailure) {
+      failure = error;
+    } else {
+      const rejectedAtMs = offsetMs();
+      if (bodyStartedAtMs === undefined) {
+        timing.fetchRejectedAtMs = rejectedAtMs;
+        timing.headersElapsedMs = rejectedAtMs - timing.fetchStartedAtMs;
+      } else {
+        timing.bodyRejectedAtMs = rejectedAtMs;
+        timing.bodyElapsedMs = rejectedAtMs - bodyStartedAtMs;
+      }
+      if (timing.abortAtMs !== undefined) timing.abortToRejectionMs = rejectedAtMs - timing.abortAtMs;
+      failure = classifyRequestFailure(error, signal, bodyStartedAtMs !== undefined);
+    }
+    failure.details = { ...failure.details, ...(response && donationResponseDetails(response)), download: timing };
+    throw failure;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export async function fetchDonationTotals(
   sources: readonly DonationListSource[],
   purpose: string,
   range: DateRange,
   fetcher: typeof fetch = fetch,
+  measurements?: RefreshMeasurements,
 ) {
+  const startedAt = measurements?.startedAt ?? performance.now();
   const ordered = [...sources].sort((a, b) => a.from.localeCompare(b.from));
   for (const [index, source] of ordered.entries()) {
     if (!isIsoDate(source.from) || !isIsoDate(source.through) || source.from > source.through
@@ -143,36 +189,24 @@ export async function fetchDonationTotals(
 
   const signal = AbortSignal.timeout(6_000);
   const values = await Promise.all(relevant.map(async (source) => {
-    let response: Response;
+    const { response, html, timing } = await downloadDonationList(source.url, fetcher, signal, startedAt);
     try {
-      response = await fetcher(source.url, { cache: "no-store", redirect: "error", signal });
-    } catch (error) {
-      throw classifyRequestFailure(error, signal);
-    }
-    if (!response.ok) throw new DonationFailure("HTTP_STATUS_FAILED", donationResponseDetails(response));
-    if (!response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
-      throw new DonationFailure("UNEXPECTED_CONTENT_TYPE", donationResponseDetails(response));
-    }
-
-    let html: string;
-    try {
-      html = await response.text();
-    } catch (error) {
-      const failure = classifyRequestFailure(error, signal, true);
-      failure.details = donationResponseDetails(response);
-      throw failure;
-    }
-    try {
-      return parseDonationList(html, purpose, { from: range.from, through: publishedThrough }, source);
+      const result = parseDonationList(html, purpose, { from: range.from, through: publishedThrough }, source);
+      return { ...result, timing };
     } catch (error) {
       const failure = error instanceof DonationFailure ? error : new DonationFailure("INVALID_TABLE");
-      failure.details = { ...donationResponseDetails(response), responseBytes: Buffer.byteLength(html, "utf8") };
+      failure.details = {
+        ...donationResponseDetails(response),
+        responseBytes: Buffer.byteLength(html, "utf8"),
+        download: timing,
+      };
       throw failure;
     }
   }));
 
   const amount = values.reduce((total, value) => total + value.amount, 0);
   if (!Number.isSafeInteger(amount)) throw new DonationFailure("UNSAFE_TOTAL");
+  measurements?.downloads.push(...values.map(({ timing }) => timing));
   return { amount, count: values.reduce((total, value) => total + value.count, 0) };
 }
 
@@ -180,7 +214,9 @@ export async function fetchDonationTotals(
 export async function refreshDonationTotals(sources: readonly DonationListSource[], purpose: string, range: DateRange) {
   const startedAt = performance.now();
   try {
-    return await fetchDonationTotals(sources, purpose, range);
+    const downloads: DownloadTiming[] = [];
+    const totals = await fetchDonationTotals(sources, purpose, range, fetch, { startedAt, downloads });
+    return { ...totals, downloads, elapsedMs: Math.round(performance.now() - startedAt) };
   } catch (error) {
     const failure = error instanceof DonationFailure ? error : new DonationFailure("UNEXPECTED_REFRESH_FAILURE");
     reportDonationFailure(failure, startedAt, "refresh");

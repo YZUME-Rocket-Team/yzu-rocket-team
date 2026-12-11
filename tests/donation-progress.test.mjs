@@ -218,6 +218,7 @@ test("invalid settings and cache access errors preserve the manual fallback with
 
 test("a failed stale refresh preserves the last snapshot and emits one diagnostic per actual attempt", async (t) => {
   const { log } = readProgress(t);
+  const generated = t.mock.method(console, "info", () => {});
   let entry;
   let stale = false;
   let reply = response(table(row(1, "115.11.10", "現金", purpose, "1,000")));
@@ -260,6 +261,19 @@ test("a failed stale refresh preserves the last snapshot and emits one diagnosti
   await retry.settled;
   assert.deepEqual(JSON.parse(entry.data.body), { amount: 0, updatedAt: new Date().toISOString() });
   assert.equal(fetcher.mock.callCount(), 3);
+  const successes = generated.mock.calls.map(({ arguments: [line] }) => JSON.parse(line));
+  assert.equal(successes.length, 2);
+  assert.equal(successes[0].event, "donation_progress_snapshot_generated");
+  assert.equal(successes[0].snapshotGeneratedAt, original.snapshot.updatedAt);
+  assert.equal(successes[1].snapshotGeneratedAt, JSON.parse(entry.data.body).updatedAt);
+  assert.ok(successes[0].elapsedMs >= 0);
+  assert.equal(successes[0].downloads.length, 1);
+  const [download] = successes[0].downloads;
+  assert.ok(download.fetchStartedAtMs >= 0);
+  assert.ok(download.headersElapsedMs >= 0);
+  assert.ok(download.bodyElapsedMs >= 0);
+  assert.equal(download.abortAtMs, undefined);
+  assert.equal(successes[0].cacheWrittenAt, undefined);
 });
 
 test("concurrent cold failures share one HTTP request and preserve the manual fallback", async (t) => {
